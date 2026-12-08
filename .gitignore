@@ -1,0 +1,11 @@
+# Local development / test harness (not part of the deliverable)
+tools/
+node_modules/
+.pnpm-store/
+
+# Build noise
+*.zip
+*.log
+__pycache__/
+.DS_Store
+Thumbs.db

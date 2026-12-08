@@ -1,0 +1,1546 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="description" content="Offline single-file protein structure viewer: 1EMA, 1M17 and 1BRS with 5 A heavy-atom contact residues.">
+<title>Contact Atlas · 1EMA / 1M17 / 1BRS</title>
+<style>
+  :root{
+    --canvas:#0C1116;
+    --panel:#121A21;
+    --panel-2:#0E151B;
+    --stroke:rgba(255,255,255,.08);
+    --stroke-strong:rgba(255,255,255,.14);
+    --ink:#E7ECEF;
+    --muted:#8A9AA5;
+    --faint:#5F707B;
+    --amber:#E0A458;
+    --coral:#E2725B;
+    --teal:#6FB3B8;
+    --protein:#6E8CA0;
+    --accent:#9DB4C0;
+    --mono:ui-monospace, "Cascadia Mono", Consolas, "Liberation Mono", monospace;
+    --sans:-apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    --radius:6px;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0;background:var(--canvas);color:var(--ink);
+    font-family:var(--sans);font-size:12.5px;line-height:1.45;
+    -webkit-font-smoothing:antialiased;overflow:hidden;
+  }
+  button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+  button:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
+  [hidden]{display:none !important}
+  .app{display:grid;grid-template-columns:288px minmax(0,1fr);height:100%}
+  .only-mobile{display:none !important}
+
+  /* ---------- control panel ---------- */
+  .panel{
+    background:var(--panel);border-right:1px solid var(--stroke);
+    display:flex;flex-direction:column;min-height:0;position:relative;z-index:20;
+  }
+  .brand{display:flex;align-items:center;gap:10px;padding:13px 16px;border-bottom:1px solid var(--stroke)}
+  .brand-mark{
+    width:30px;height:30px;flex:0 0 30px;border:1px solid var(--stroke-strong);
+    border-radius:var(--radius);display:grid;place-items:center;color:var(--amber);background:var(--panel-2);
+  }
+  .brand-name{font-size:13px;font-weight:600;letter-spacing:.01em;line-height:1.2}
+  .brand-sub{font-size:10.5px;color:var(--muted);letter-spacing:.02em;line-height:1.3;margin-top:2px}
+  .panel-close{display:none;margin-left:auto;width:28px;height:28px;border-radius:4px;color:var(--muted);place-items:center}
+  .panel-close:hover{color:var(--ink);background:rgba(255,255,255,.06)}
+  .panel-body{overflow-y:auto;overflow-x:hidden;padding:16px;flex:1;min-height:0;scrollbar-width:thin;scrollbar-color:#2A3742 transparent}
+  .panel-body::-webkit-scrollbar{width:8px}
+  .panel-body::-webkit-scrollbar-thumb{background:#243039;border-radius:4px}
+  .group{margin-bottom:20px}
+  .group:last-child{margin-bottom:4px}
+  .group-title{margin:0 0 8px;font-size:10px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+  .seg{display:flex;gap:2px;padding:2px;background:var(--canvas);border:1px solid var(--stroke);border-radius:var(--radius)}
+  .seg button{
+    flex:1 1 0;min-width:0;height:28px;font-size:10.5px;letter-spacing:.01em;color:var(--muted);
+    border-radius:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+    transition:background .16s ease-out,color .16s ease-out;
+  }
+  .seg button:hover{background:rgba(255,255,255,.05);color:var(--ink)}
+  .seg button[aria-pressed="true"]{background:#22303A;color:var(--ink);box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)}
+  .seg button:disabled{opacity:.35;cursor:not-allowed}
+  .struct-desc{margin:8px 0 0;font-size:11px;color:var(--muted);min-height:2.7em}
+  .stat{display:flex;align-items:baseline;gap:6px;margin-top:4px;padding-top:8px;border-top:1px solid var(--stroke)}
+  .stat-num{font-family:var(--mono);font-size:20px;font-weight:600;letter-spacing:-.02em;font-variant-numeric:tabular-nums;line-height:1.1}
+  .stat-label{font-size:11px;color:var(--muted)}
+  .stat-sub{margin-left:auto;font-family:var(--mono);font-size:10px;color:var(--faint);text-align:right}
+  .style-block{margin-top:10px}
+  .style-block:first-of-type{margin-top:0}
+  .style-label{font-size:11.5px;color:var(--muted);margin-bottom:5px;display:flex;justify-content:space-between}
+  .field{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px;min-height:20px}
+  .field-label{font-size:11.5px;color:var(--muted);display:flex;align-items:center;gap:6px}
+  kbd{
+    font-family:var(--mono);font-size:9.5px;color:var(--faint);background:var(--panel-2);
+    border:1px solid var(--stroke);border-bottom-color:var(--stroke-strong);border-radius:3px;
+    padding:0 4px;line-height:14px;
+  }
+  .switch{
+    position:relative;width:34px;height:20px;flex:0 0 34px;border-radius:999px;
+    background:#243039;border:1px solid var(--stroke);transition:background .16s ease-out,border-color .16s ease-out;
+  }
+  .switch::after{
+    content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;
+    background:#6F828E;transition:transform .16s ease-out,background .16s ease-out;
+  }
+  .switch[aria-pressed="true"]{background:#28414C;border-color:#3A5867}
+  .switch[aria-pressed="true"]::after{transform:translateX(14px);background:var(--accent)}
+  .slider-field{margin-top:12px}
+  .slider-head{display:flex;align-items:center;justify-content:space-between;font-size:11.5px;color:var(--muted)}
+  .slider-head output{font-family:var(--mono);font-size:10.5px;color:var(--ink)}
+  input[type="range"]{
+    -webkit-appearance:none;appearance:none;width:100%;height:18px;margin:6px 0 0;
+    background:transparent;cursor:pointer;
+  }
+  input[type="range"]::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:#243039}
+  input[type="range"]::-webkit-slider-thumb{
+    -webkit-appearance:none;width:12px;height:12px;margin-top:-4px;border-radius:50%;
+    background:var(--accent);border:0;box-shadow:0 0 0 3px rgba(157,180,192,.15);
+  }
+  input[type="range"]:disabled::-webkit-slider-thumb{background:#5F707B;box-shadow:none}
+  input[type="range"]:disabled{opacity:.5;cursor:not-allowed}
+  input[type="range"]::-moz-range-track{height:4px;border-radius:2px;background:#243039}
+  input[type="range"]::-moz-range-thumb{width:12px;height:12px;border:0;border-radius:50%;background:var(--accent)}
+  .btn{
+    height:32px;border-radius:var(--radius);border:1px solid var(--stroke-strong);background:#18232B;
+    color:var(--ink);font-size:11.5px;display:inline-flex;align-items:center;justify-content:center;gap:6px;
+    padding:0 10px;transition:background .16s ease-out,border-color .16s ease-out;
+  }
+  .btn:hover{background:#1D2A33;border-color:#3A4A55}
+  .btn:active,.tool:active{background:#243039}
+  .seg button:active{background:#2A3945}
+  .btn.wide{width:100%;margin-top:14px}
+  .panel-foot{
+    display:flex;align-items:center;gap:6px;padding:10px 16px;border-top:1px solid var(--stroke);
+    font-size:10px;color:var(--faint);font-family:var(--mono);
+  }
+  .panel-foot .sep{opacity:.5}
+
+  /* ---------- stage ---------- */
+  .stage{position:relative;overflow:hidden;background:var(--canvas);min-width:0}
+  .stage::before{
+    content:"";position:absolute;left:0;right:0;top:0;height:132px;z-index:4;pointer-events:none;
+    background:linear-gradient(180deg,rgba(12,17,22,.82),rgba(12,17,22,0));
+  }
+  .stage::after{
+    content:"";position:absolute;inset:0;z-index:2;pointer-events:none;
+    background:radial-gradient(ellipse 78% 78% at 50% 46%,rgba(6,9,12,0) 42%,rgba(4,6,8,.42) 100%);
+  }
+  .canvas-wrap{position:absolute;inset:0;opacity:1;transition:opacity .18s ease-out}
+  .canvas-wrap.is-fading{opacity:0}
+  .viewport{position:absolute;inset:0}
+  .leaders{position:absolute;inset:0;width:100%;height:100%;z-index:3;pointer-events:none;overflow:visible}
+  .leader{stroke-width:1;stroke-opacity:.55}
+  .labels{position:absolute;inset:0;z-index:5;pointer-events:none;overflow:hidden}
+  .lbl{
+    position:absolute;left:0;top:0;display:inline-flex;align-items:center;gap:4px;height:18px;
+    padding:0 5px;border-radius:3px;border:1px solid var(--chip);background:rgba(9,13,17,.9);
+    color:var(--ink);font-family:var(--mono);font-size:10.5px;font-weight:500;line-height:1;
+    white-space:nowrap;box-shadow:0 1px 2px rgba(0,0,0,.45);will-change:transform;
+  }
+  .lbl .ct{color:var(--chip);font-weight:700;font-size:9.5px;letter-spacing:.03em}
+
+  .topbar{
+    position:absolute;z-index:6;top:0;left:0;right:0;display:flex;align-items:flex-start;
+    justify-content:space-between;gap:16px;padding:14px 16px;pointer-events:none;
+  }
+  .title-block{min-width:0;pointer-events:auto}
+  .title-row{display:flex;align-items:center;gap:8px}
+  h1{margin:0;font-size:13px;font-weight:600;letter-spacing:.01em;white-space:nowrap}
+  .subtitle{
+    margin:3px 0 0;font-size:11px;color:var(--muted);white-space:nowrap;
+    overflow:hidden;text-overflow:ellipsis;max-width:56vw;
+  }
+  .tools{display:flex;gap:6px;pointer-events:auto}
+  .tool{
+    width:32px;height:32px;border-radius:var(--radius);border:1px solid var(--stroke-strong);
+    background:rgba(18,26,33,.9);color:var(--muted);display:grid;place-items:center;
+    transition:color .16s ease-out,background .16s ease-out,border-color .16s ease-out;
+  }
+  .tool:hover{color:var(--ink);background:#1B2730}
+  .tool[aria-pressed="true"]{color:var(--amber);border-color:rgba(224,164,88,.5);background:#241E14}
+  .icon{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+
+  .legend{
+    position:absolute;z-index:5;left:16px;bottom:16px;background:rgba(18,26,33,.94);
+    border:1px solid var(--stroke);border-radius:var(--radius);padding:10px 12px;min-width:198px;
+    box-shadow:0 4px 8px rgba(0,0,0,.35);
+  }
+  .legend-row{display:flex;align-items:center;gap:8px;height:20px;font-size:11px;color:#C9D3D8}
+  .legend-chip{width:8px;height:8px;border-radius:2px;flex:0 0 8px}
+  .legend-count{margin-left:auto;font-family:var(--mono);font-size:10.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .legend-note{
+    margin-top:6px;padding-top:6px;border-top:1px solid var(--stroke);
+    font-size:10px;color:var(--faint);font-family:var(--mono);
+  }
+  .hint{
+    position:absolute;z-index:5;left:50%;bottom:18px;transform:translateX(-50%);
+    font-size:10.5px;color:var(--faint);white-space:nowrap;pointer-events:none;
+  }
+
+  .toast{
+    position:absolute;z-index:8;top:64px;left:50%;transform:translateX(-50%);
+    display:flex;align-items:center;gap:8px;background:rgba(18,26,33,.96);
+    border:1px solid var(--stroke-strong);border-radius:var(--radius);padding:8px 12px;
+    font-size:11px;color:var(--ink);box-shadow:0 4px 8px rgba(0,0,0,.4);white-space:nowrap;
+  }
+  .spinner{
+    width:12px;height:12px;flex:0 0 12px;border-radius:50%;
+    border:1.5px solid rgba(255,255,255,.18);border-top-color:var(--accent);
+    animation:spin .8s linear infinite;
+  }
+  .spinner.big{width:22px;height:22px;flex:0 0 22px;border-width:2px}
+  @keyframes spin{to{transform:rotate(360deg)}}
+
+  .loading{
+    position:absolute;inset:0;z-index:12;background:var(--canvas);
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;
+    transition:opacity .24s ease-out;
+  }
+  .loading.is-done{opacity:0;pointer-events:none}
+  .loading p{margin:0;font-size:11.5px;color:var(--muted)}
+
+  .popup{
+    position:absolute;z-index:9;width:240px;background:var(--panel);border:1px solid var(--stroke-strong);
+    border-radius:var(--radius);box-shadow:0 6px 8px rgba(0,0,0,.45);padding:12px;
+  }
+  .popup-head{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+  .popup-resn{font-family:var(--mono);font-size:13px;font-weight:600;letter-spacing:.01em}
+  .popup-chain{font-family:var(--mono);font-size:10px;color:var(--muted);border:1px solid var(--stroke-strong);border-radius:3px;padding:1px 5px}
+  .popup-close{margin-left:auto;width:20px;height:20px;color:var(--muted);border-radius:3px;display:grid;place-items:center;font-size:14px;line-height:1}
+  .popup-close:hover{color:var(--ink);background:rgba(255,255,255,.06)}
+  .popup-row{display:flex;justify-content:space-between;gap:10px;font-size:11px;color:var(--muted);padding:2px 0}
+  .popup-row span:last-child{color:#C9D3D8;font-family:var(--mono);font-size:10.5px}
+  .popup-dist{display:flex;justify-content:space-between;align-items:baseline;margin-top:8px;padding-top:8px;border-top:1px solid var(--stroke)}
+  .popup-dist-label{font-size:10.5px;color:var(--muted)}
+  .popup-dist-val{font-family:var(--mono);font-size:16px;font-weight:600;color:var(--amber);font-variant-numeric:tabular-nums}
+  .popup-note{margin-top:6px;font-size:10px;color:var(--faint)}
+
+  .measure-bar{
+    position:absolute;z-index:8;right:16px;bottom:16px;display:flex;align-items:center;gap:10px;
+    background:rgba(18,26,33,.96);border:1px solid var(--stroke-strong);border-radius:var(--radius);
+    padding:9px 10px;font-size:11px;box-shadow:0 4px 8px rgba(0,0,0,.4);white-space:nowrap;
+  }
+  .measure-bar strong{font-weight:600}
+  .measure-bar .val{font-family:var(--mono);color:var(--amber);font-variant-numeric:tabular-nums}
+  .measure-bar button{height:24px;padding:0 8px;border-radius:4px;border:1px solid var(--stroke-strong);color:var(--muted);font-size:10.5px}
+  .measure-bar button:hover{color:var(--ink);background:#1B2730}
+
+  .help-overlay{position:absolute;inset:0;z-index:15;background:rgba(5,8,11,.64);display:grid;place-items:center;padding:24px}
+  .help-card{
+    width:min(460px,100%);max-height:100%;overflow:auto;background:var(--panel);
+    border:1px solid var(--stroke-strong);border-radius:var(--radius);padding:20px;
+    box-shadow:0 8px 8px rgba(0,0,0,.5);
+  }
+  .help-card h2{margin:0;font-size:13px;font-weight:600}
+  .help-card h3{margin:16px 0 6px;font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+  .help-card p,.help-card li{font-size:11.5px;color:#C9D3D8;line-height:1.55;margin:0}
+  .help-card ul{margin:0;padding-left:16px}
+  .help-card li{margin-bottom:3px}
+  .help-card dl{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;margin:0;align-items:center}
+  .help-card dt{font-family:var(--mono);font-size:10.5px;color:var(--ink);border:1px solid var(--stroke);border-radius:3px;padding:1px 5px;justify-self:start}
+  .help-card dd{margin:0;font-size:11.5px;color:var(--muted)}
+  .help-card code{font-family:var(--mono);font-size:10.5px;color:var(--ink);background:var(--panel-2);border:1px solid var(--stroke);border-radius:3px;padding:0 4px}
+  .help-close{position:absolute;top:10px;right:10px;width:26px;height:26px;border-radius:4px;color:var(--muted);display:grid;place-items:center;font-size:16px}
+  .help-close:hover{color:var(--ink);background:rgba(255,255,255,.06)}
+  .help-card{position:relative}
+
+  .scrim{display:none}
+
+  .webgl-fallback{
+    position:absolute;inset:0;z-index:14;background:var(--canvas);display:flex;flex-direction:column;
+    align-items:center;justify-content:center;gap:10px;padding:32px;text-align:center;
+  }
+  .webgl-fallback h2{margin:0;font-size:13px;font-weight:600}
+  .webgl-fallback p{margin:0;max-width:420px;font-size:11.5px;color:var(--muted);line-height:1.6}
+
+  @media (max-width:720px){
+    .app{grid-template-columns:minmax(0,1fr)}
+    .panel{
+      position:fixed;inset:0 auto 0 0;width:min(300px,86vw);transform:translateX(-100%);
+      transition:transform .18s ease-out;z-index:30;border-right:1px solid var(--stroke);
+    }
+    body.panel-open .panel{transform:translateX(0)}
+    body.panel-open .scrim{display:block;position:fixed;inset:0;background:rgba(5,8,11,.55);z-index:25}
+    .only-mobile{display:inline-grid !important}
+    .panel-close{display:grid}
+    .hint{display:none}
+    .subtitle{max-width:60vw}
+    .legend{left:12px;bottom:12px;padding:8px 10px;min-width:168px}
+    .topbar{padding:10px 12px}
+    .measure-bar{left:12px;right:12px;bottom:12px;justify-content:space-between}
+    .legend[data-compact="true"]{display:none}
+  }
+  @media (prefers-reduced-motion: reduce){
+    *{transition:none !important;animation-duration:.001ms !important;animation-iteration-count:1 !important}
+  }
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <aside class="panel" id="panel" aria-label="Viewer controls">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">
+        <svg class="icon" viewBox="0 0 24 24" style="width:17px;height:17px">
+          <circle cx="12" cy="12" r="2.4"></circle>
+          <circle cx="5" cy="7" r="1.6"></circle>
+          <circle cx="19" cy="7" r="1.6"></circle>
+          <circle cx="12" cy="20" r="1.6"></circle>
+          <path d="M6.4 8.1 9.9 10.6M17.6 8.1 14.1 10.6M12 18.4v-4"></path>
+        </svg>
+      </span>
+      <div>
+        <div class="brand-name">Contact Atlas</div>
+        <div class="brand-sub">Protein contact workbench</div>
+      </div>
+      <button class="panel-close" id="panelClose" aria-label="Close controls">
+        <svg class="icon" viewBox="0 0 24 24" style="width:15px;height:15px"><path d="M6 6l12 12M18 6L6 18"></path></svg>
+      </button>
+    </div>
+
+    <div class="panel-body">
+      <section class="group">
+        <h2 class="group-title" id="structureGroupTitle">Structure</h2>
+        <div class="seg" role="group" aria-labelledby="structureGroupTitle" id="structureSeg">
+          <button type="button" data-struct="1ema" aria-pressed="true">1EMA</button>
+          <button type="button" data-struct="1m17" aria-pressed="false">1M17</button>
+          <button type="button" data-struct="1brs" aria-pressed="false">1BRS</button>
+        </div>
+        <p class="struct-desc" id="structDesc"></p>
+        <div class="stat">
+          <span class="stat-num" id="statNum">0</span>
+          <span class="stat-label" id="statLabel">contact residues</span>
+          <span class="stat-sub" id="statSub">5.0 &Aring;</span>
+        </div>
+      </section>
+
+      <section class="group">
+        <h2 class="group-title">Representation</h2>
+        <div class="style-block" id="proteinBlock">
+          <div class="style-label"><span>Protein</span></div>
+          <div class="seg" role="group" aria-label="Protein representation" id="proteinSeg">
+            <button type="button" data-style="cartoon" aria-pressed="true">Cartoon</button>
+            <button type="button" data-style="stick" aria-pressed="false">Stick</button>
+            <button type="button" data-style="ball" aria-pressed="false">Ball</button>
+            <button type="button" data-style="sphere" aria-pressed="false">Sphere</button>
+            <button type="button" data-style="line" aria-pressed="false">Line</button>
+          </div>
+        </div>
+        <div class="style-block" id="ligandBlock">
+          <div class="style-label"><span id="ligandStyleLabel">Ligand</span></div>
+          <div class="seg" role="group" aria-label="Ligand representation" id="ligandSeg">
+            <button type="button" data-style="stick" aria-pressed="false">Stick</button>
+            <button type="button" data-style="ball" aria-pressed="true">Ball</button>
+            <button type="button" data-style="sphere" aria-pressed="false">Sphere</button>
+            <button type="button" data-style="line" aria-pressed="false">Line</button>
+          </div>
+        </div>
+        <div class="style-block">
+          <div class="style-label"><span id="contactStyleLabel">Contacts</span></div>
+          <div class="seg" role="group" aria-label="Contact representation" id="contactSeg">
+            <button type="button" data-style="stick" aria-pressed="true">Stick</button>
+            <button type="button" data-style="ball" aria-pressed="false">Ball</button>
+            <button type="button" data-style="sphere" aria-pressed="false">Sphere</button>
+            <button type="button" data-style="line" aria-pressed="false">Line</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="group">
+        <h2 class="group-title">Display</h2>
+        <div class="field">
+          <span class="field-label">Contact labels <kbd>L</kbd></span>
+          <button type="button" class="switch" id="toggleLabels" role="switch" aria-checked="true" aria-pressed="true" aria-label="Contact labels"></button>
+        </div>
+        <div class="field">
+          <span class="field-label">Highlight contacts <kbd>H</kbd></span>
+          <button type="button" class="switch" id="toggleHighlight" role="switch" aria-checked="true" aria-pressed="true" aria-label="Highlight contact residues"></button>
+        </div>
+        <div class="field">
+          <span class="field-label">Surface <kbd>S</kbd></span>
+          <button type="button" class="switch" id="toggleSurface" role="switch" aria-checked="false" aria-pressed="false" aria-label="Molecular surface"></button>
+        </div>
+        <div class="slider-field">
+          <div class="slider-head"><span>Surface opacity</span><output id="opacityOut" for="opacity">55%</output></div>
+          <input type="range" id="opacity" min="20" max="85" step="5" value="55" aria-label="Surface opacity" disabled>
+        </div>
+        <div class="field">
+          <span class="field-label">Colorblind palette</span>
+          <button type="button" class="switch" id="togglePalette" role="switch" aria-checked="false" aria-pressed="false" aria-label="Colorblind-friendly palette"></button>
+        </div>
+        <button type="button" class="btn wide" id="resetView">Reset view <kbd>R</kbd></button>
+      </section>
+    </div>
+
+    <div class="panel-foot">
+      <span>3Dmol.js 2.5.5</span><span class="sep">&middot;</span><span>5.0 &Aring; heavy atoms</span>
+    </div>
+  </aside>
+
+  <main class="stage" id="stage">
+    <div class="canvas-wrap" id="canvasWrap">
+      <div class="viewport" id="viewport"></div>
+      <svg class="leaders" id="leaders" aria-hidden="true"></svg>
+      <div class="labels" id="labels" aria-hidden="true"></div>
+    </div>
+
+    <header class="topbar">
+      <div class="title-block">
+        <div class="title-row">
+          <button type="button" class="tool only-mobile" id="panelToggle" aria-label="Open controls">
+            <svg class="icon" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"></path></svg>
+          </button>
+          <h1 id="title">1EMA &middot; GFP</h1>
+        </div>
+        <p class="subtitle" id="subtitle"></p>
+      </div>
+      <div class="tools" role="toolbar" aria-label="Viewer tools">
+        <button type="button" class="tool" id="btnMeasure" aria-pressed="false" title="Measure distance (M)" aria-label="Measure distance">
+          <svg class="icon" viewBox="0 0 24 24"><path d="M3 14.5 14.5 3l6.5 6.5L9.5 21z"></path><path d="M7.5 11.5l2 2M10.5 8.5l2 2M13.5 5.5l2 2"></path></svg>
+        </button>
+        <button type="button" class="tool" id="btnExport" title="Export PNG" aria-label="Export current view as PNG">
+          <svg class="icon" viewBox="0 0 24 24"><path d="M12 4v10"></path><path d="M8 10l4 4 4-4"></path><path d="M5 19h14"></path></svg>
+        </button>
+        <button type="button" class="tool" id="btnHelp" title="Help (?)" aria-label="Help">
+          <svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"></circle><path d="M9.6 9.4a2.6 2.6 0 0 1 5 .7c0 1.6-2.6 2-2.6 3.6"></path><path d="M12 17.2v.1"></path></svg>
+        </button>
+      </div>
+    </header>
+
+    <div class="legend" id="legend"></div>
+    <div class="hint" id="hint">Drag to rotate &middot; Scroll to zoom &middot; Click a residue</div>
+
+    <div class="measure-bar" id="measureBar" hidden>
+      <span><strong>Measure</strong> <span class="val" id="measureText">Click two atoms</span></span>
+      <button type="button" id="measureClear">Clear</button>
+      <button type="button" id="measureExit" aria-label="Exit measure mode">&times;</button>
+    </div>
+
+    <div class="toast" id="toast" role="status" aria-live="polite" hidden>
+      <span class="spinner" id="toastSpinner"></span><span id="toastText">Computing surface</span>
+    </div>
+
+    <div class="popup" id="popup" hidden role="dialog" aria-label="Residue details"></div>
+
+    <div class="loading" id="loading">
+      <span class="spinner big" aria-hidden="true"></span>
+      <p id="loadingText">Preparing structure</p>
+    </div>
+
+    <div class="webgl-fallback" id="webglFallback" hidden>
+      <h2>WebGL is not available</h2>
+      <p>This viewer renders molecules with WebGL. Enable hardware acceleration or open the page in a current version of Chrome, Edge, Firefox or Safari, then reload.</p>
+    </div>
+
+    <div class="help-overlay" id="helpOverlay" hidden>
+      <div class="help-card" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
+        <button type="button" class="help-close" id="helpClose" aria-label="Close help">&times;</button>
+        <h2 id="helpTitle">Contact Atlas</h2>
+        <p>Three structures, one offline file. Contact residues are every residue with at least one heavy atom within 5.0 &Aring; of a highlight target (CRO in 1EMA, erlotinib AQ4 in 1M17, and the opposite chain in 1BRS).</p>
+        <h3>Controls</h3>
+        <ul>
+          <li>Drag to rotate, scroll or pinch to zoom.</li>
+          <li>Click any residue for its chain, number and distance to the target.</li>
+          <li>Measure: click two atoms to draw a dashed distance line.</li>
+          <li>Export writes the current canvas to a PNG named after the structure.</li>
+        </ul>
+        <h3>Shortcuts</h3>
+        <dl>
+          <dt>1 / 2 / 3</dt><dd>Switch structure</dd>
+          <dt>L</dt><dd>Contact labels</dd>
+          <dt>H</dt><dd>Highlight contact residues</dd>
+          <dt>S</dt><dd>Molecular surface</dd>
+          <dt>M</dt><dd>Measure mode</dd>
+          <dt>R</dt><dd>Reset camera to the binding site</dd>
+          <dt>Esc</dt><dd>Close popup, measure mode or help</dd>
+        </dl>
+        <h3>Data</h3>
+        <p>Coordinates from RCSB PDB entries 1EMA, 1M17 and 1BRS, cleaned by <code>prep/prepare.py</code>: waters and non-target hetero groups removed, altLoc A kept, 1EMA selenomethionines normalised to MET, 1BRS limited to chains A and D. Distances are Euclidean heavy-atom minima in &Aring;.</p>
+        <h3>Offline</h3>
+        <p>3Dmol.js 2.5.5 is inlined, all three structures are embedded as text, and no network request is made at runtime. The page works from a local file with no server.</p>
+      </div>
+    </div>
+  </main>
+</div>
+<div class="scrim" id="scrim"></div>
+
+<script>/*__3DMOL__*/</script>
+<script>
+(function () {
+  "use strict";
+
+  var DATA = /*__STRUCTURES__*/;
+  var STRUCTS = DATA.structures;
+  var BY_ID = {};
+  STRUCTS.forEach(function (s) { BY_ID[s.id] = s; });
+  var CUTOFF = DATA.cutoff_angstrom || 5.0;
+
+  var PALETTES = {
+    default: { protein: "#6E8CA0", ligand: "#E0A458", contactA: "#E2725B", contactD: "#6FB3B8", surface: "#6F8B9C" },
+    cb:      { protein: "#8A9AA5", ligand: "#E69F00", contactA: "#D55E00", contactD: "#56B4E9", surface: "#7D93A3" }
+  };
+  var CHAIN_ROLE = { "1brs": { A: "Barnase", D: "Barstar" } };
+
+  var SVG_NS = document.getElementById("leaders").namespaceURI;
+  var $ = function (id) { return document.getElementById(id); };
+
+  var stage = $("stage");
+  var canvasWrap = $("canvasWrap");
+  var labelLayer = $("labels");
+  var leaderLayer = $("leaders");
+  var popup = $("popup");
+  var legend = $("legend");
+  var toast = $("toast");
+  var toastText = $("toastText");
+  var toastSpinner = $("toastSpinner");
+  var loading = $("loading");
+
+  var viewer = null;
+  var model = null;
+  var labelItems = [];
+  var contactGroups = [];
+  var contactMap = new Map();
+  var contactIndices = {};
+  var ligandAtoms = [];
+  var targetAtoms = [];
+  var anchorCache = new Map();
+  var viewAnim = null;
+  var surfaceToken = 0;
+  var switchToken = 0;
+  var toastTimer = null;
+  var opacityTimer = null;
+  var switching = false;
+  var lastLabelKey = "";
+  var wrapRect = null;
+
+  var state = {
+    id: STRUCTS[0].id,
+    labels: true,
+    highlight: true,
+    palette: "default",
+    surfaceOpacity: 0.55,
+    measure: false,
+    per: {}
+  };
+  STRUCTS.forEach(function (s) {
+    state.per[s.id] = { protein: "cartoon", ligand: "ball", contacts: "stick", surface: false, view: null };
+  });
+
+  /* ------------------------------------------------------------------ */
+  /* helpers                                                             */
+  /* ------------------------------------------------------------------ */
+  function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+  function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  function palette() { return PALETTES[state.palette]; }
+  function fmtResn(resn) { return resn.charAt(0) + resn.slice(1).toLowerCase(); }
+  function displayResn(resn) {
+    var st = BY_ID[state.id];
+    if (st && st.target && st.target.resn === resn) return resn;
+    return fmtResn(resn);
+  }
+  function residueText(c) { return fmtResn(c.resn) + c.resi + (c.icode || ""); }
+  function keyOfResidue(chain, resi, icode) { return chain + "|" + resi + "|" + (icode || "").trim(); }
+
+  function groupsFor(st) {
+    var p = palette();
+    if (st.id === "1brs") {
+      return [
+        { key: "contacts_a", side: "a", color: p.contactA, list: st.contacts_a },
+        { key: "contacts_d", side: "d", color: p.contactD, list: st.contacts_d }
+      ];
+    }
+    return [{ key: "contacts", side: "a", color: p.contactA, list: st.contacts }];
+  }
+
+  function styleOf(kind, key, color) {
+    if (kind === "protein") {
+      if (key === "cartoon") return { cartoon: { color: color } };
+      if (key === "stick") return { stick: { color: color, radius: 0.13 } };
+      if (key === "ball") return { stick: { color: color, radius: 0.11 }, sphere: { color: color, scale: 0.24 } };
+      if (key === "sphere") return { sphere: { color: color, scale: 0.7 } };
+      return { line: { color: color } };
+    }
+    if (kind === "ligand") {
+      if (key === "stick") return { stick: { color: color, radius: 0.22 } };
+      if (key === "ball") return { stick: { color: color, radius: 0.16 }, sphere: { color: color, scale: 0.3 } };
+      if (key === "sphere") return { sphere: { color: color, scale: 0.9 } };
+      return { line: { color: color } };
+    }
+    if (key === "stick") return { stick: { color: color, radius: 0.2 } };
+    if (key === "ball") return { stick: { color: color, radius: 0.14 }, sphere: { color: color, scale: 0.26 } };
+    if (key === "sphere") return { sphere: { color: color, scale: 0.45 } };
+    return { line: { color: color } };
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* styling                                                             */
+  /* ------------------------------------------------------------------ */
+  function cacheAtoms() {
+    var st = BY_ID[state.id];
+    ligandAtoms = [];
+    targetAtoms = [];
+    anchorCache.clear();
+    if (st.target && st.target.resn) {
+      ligandAtoms = model.selectedAtoms({ resn: st.target.resn, chain: st.target.chain });
+      targetAtoms = ligandAtoms.slice();
+    } else if (st.target && st.target.kind === "chain") {
+      targetAtoms = model.selectedAtoms({ not: { chain: st.chains[0] } });
+    }
+    contactGroups = groupsFor(st);
+    contactMap = new Map();
+    contactGroups.forEach(function (g) {
+      g.list.forEach(function (c) {
+        contactMap.set(keyOfResidue(c.chain, c.resi, c.icode), Object.assign({ side: g.side }, c));
+      });
+    });
+    contactIndices = {};
+    contactGroups.forEach(function (g) {
+      var idx = new Set();
+      g.list.forEach(function (c) {
+        var sel = { chain: c.chain, resi: Number(c.resi) };
+        if (c.icode) sel.icode = c.icode;
+        model.selectedAtoms(sel).forEach(function (a) { idx.add(a.index); });
+      });
+      contactIndices[g.key] = Array.from(idx);
+    });
+  }
+
+  function applyStyles() {
+    if (!model) return;
+    var st = BY_ID[state.id];
+    var per = state.per[state.id];
+    var p = palette();
+    model.setStyle({}, {});
+    var proteinStyle = styleOf("protein", per.protein, p.protein);
+    model.setStyle({}, proteinStyle);
+    if (state.highlight) {
+      contactGroups.forEach(function (g) {
+        var idx = contactIndices[g.key];
+        if (!idx || !idx.length) return;
+        var merged = Object.assign({}, proteinStyle, styleOf("contacts", per.contacts, g.color));
+        model.setStyle({ index: idx }, merged);
+      });
+    }
+    if (st.target && st.target.resn) {
+      var ligSel = { resn: st.target.resn, chain: st.target.chain };
+      model.setStyle(ligSel, styleOf("ligand", per.ligand, p.ligand));
+    }
+    viewer.render();
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* labels                                                              */
+  /* ------------------------------------------------------------------ */
+  function findAnchor(c) {
+    var key = keyOfResidue(c.chain, c.resi, c.icode);
+    if (anchorCache.has(key)) return anchorCache.get(key);
+    var sel = { chain: c.chain, resi: Number(c.resi) };
+    if (c.icode) sel.icode = c.icode;
+    var atoms = model.selectedAtoms(sel);
+    var anchor = null;
+    for (var i = 0; i < atoms.length; i++) {
+      if (atoms[i].atom === "CA") { anchor = atoms[i]; break; }
+    }
+    if (!anchor && atoms.length) {
+      var x = 0, y = 0, z = 0;
+      atoms.forEach(function (a) { x += a.x; y += a.y; z += a.z; });
+      anchor = { x: x / atoms.length, y: y / atoms.length, z: z / atoms.length };
+    }
+    if (anchor) anchorCache.set(key, anchor);
+    return anchor;
+  }
+
+  function buildLabels() {
+    labelLayer.textContent = "";
+    leaderLayer.textContent = "";
+    labelItems = [];
+    if (!model) return;
+    var st = BY_ID[state.id];
+    var p = palette();
+    contactGroups.forEach(function (g) {
+      g.list.forEach(function (c) {
+        var anchor = findAnchor(c);
+        if (!anchor) return;
+        var el = document.createElement("div");
+        el.className = "lbl";
+        el.style.setProperty("--chip", g.color);
+        if (st.id === "1brs") {
+          var tag = document.createElement("span");
+          tag.className = "ct";
+          tag.textContent = c.chain;
+          el.appendChild(tag);
+        }
+        var text = document.createElement("span");
+        text.textContent = residueText(c);
+        el.appendChild(text);
+        labelLayer.appendChild(el);
+        var line = document.createElementNS(SVG_NS, "line");
+        line.setAttribute("class", "leader");
+        line.setAttribute("stroke", g.color);
+        line.style.display = "none";
+        leaderLayer.appendChild(line);
+        labelItems.push({ c: c, g: g, el: el, line: line, anchor: anchor, w: el.offsetWidth, h: el.offsetHeight });
+      });
+    });
+    updateLabels();
+  }
+
+  function rectsOverlap(a, b, pad) {
+    return !(a.x + a.w + pad <= b.x || b.x + b.w + pad <= a.x ||
+             a.y + a.h + pad <= b.y || b.y + b.h + pad <= a.y);
+  }
+
+  function overlapArea(a, b) {
+    var x = Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x));
+    var y = Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+    return x * y;
+  }
+
+  function obstacleRects() {
+    var list = [];
+    var nodes = [
+      document.querySelector(".title-block"),
+      document.querySelector(".tools"),
+      legend,
+      $("measureBar"),
+      $("popup")
+    ];
+    var base = wrapRect || canvasWrap.getBoundingClientRect();
+    nodes.forEach(function (el) {
+      if (!el || el.hidden) return;
+      var r = el.getBoundingClientRect();
+      if (r.width < 2 || r.height < 2) return;
+      list.push({ x: r.left - base.left - 6, y: r.top - base.top - 6, w: r.width + 12, h: r.height + 12 });
+    });
+    return list;
+  }
+
+  function chromeRects() {
+    var list = [];
+    var nodes = [
+      document.querySelector(".title-block"),
+      document.querySelector(".tools"),
+      legend,
+      $("measureBar")
+    ];
+    var base = wrapRect || canvasWrap.getBoundingClientRect();
+    nodes.forEach(function (el) {
+      if (!el || el.hidden) return;
+      var r = el.getBoundingClientRect();
+      if (r.width < 2 || r.height < 2) return;
+      list.push({ x: r.left - base.left - 6, y: r.top - base.top - 6, w: r.width + 12, h: r.height + 12 });
+    });
+    return list;
+  }
+
+  function updateLabels() {
+    wrapRect = canvasWrap.getBoundingClientRect();
+    var W = wrapRect.width, H = wrapRect.height;
+    if (!state.labels || !model || switching || W < 40 || H < 40) {
+      labelItems.forEach(function (it) {
+        it.el.style.display = "none";
+        it.line.style.display = "none";
+      });
+      return;
+    }
+    var p = palette();
+    var st = BY_ID[state.id];
+    var wrap = wrapRect;
+
+    var ligandBox = null;
+    var focus = { x: W / 2, y: H / 2 };
+    if (ligandAtoms.length) {
+      var xs = [], ys = [];
+      ligandAtoms.forEach(function (a) {
+        var s = viewer.modelToScreen(a);
+        if (!s) return;
+        xs.push(s.x - wrap.left); ys.push(s.y - wrap.top);
+      });
+      if (xs.length) {
+        var minX = Math.min.apply(null, xs), maxX = Math.max.apply(null, xs);
+        var minY = Math.min.apply(null, ys), maxY = Math.max.apply(null, ys);
+        ligandBox = { x: minX - 12, y: minY - 12, w: maxX - minX + 24, h: maxY - minY + 24 };
+        focus = { x: (minX + maxX) / 2, y: (minY + maxY) / 2 };
+      }
+    }
+
+    var obstacles = obstacleRects();
+    var placed = [];
+    var projected = [];
+    labelItems.forEach(function (it) {
+      var s = viewer.modelToScreen(it.anchor);
+      if (!s) { it.el.style.display = "none"; it.line.style.display = "none"; return; }
+      projected.push({ it: it, x: s.x - wrap.left, y: s.y - wrap.top });
+    });
+    if (!ligandBox && projected.length) {
+      var sx = 0, sy = 0;
+      projected.forEach(function (o) { sx += o.x; sy += o.y; });
+      focus = { x: sx / projected.length, y: sy / projected.length };
+    }
+
+    projected.sort(function (a, b) { return a.y - b.y || a.x - b.x; });
+
+    projected.forEach(function (o) {
+      var it = o.it, x = o.x, y = o.y;
+      var w = it.w || it.el.offsetWidth, h = it.h || it.el.offsetHeight;
+      it.w = w; it.h = h;
+      var visible = x > -w - 40 && x < W + 40 && y > -h - 40 && y < H + 40;
+      if (!visible) {
+        it.el.style.display = "none";
+        it.line.style.display = "none";
+        return;
+      }
+      it.el.style.display = "inline-flex";
+      var outward = x < focus.x ? -1 : 1;
+      var cands = [];
+      var radii = [13, 20, 29, 41, 56, 76, 100];
+      for (var r = 0; r < radii.length; r++) {
+        var d = radii[r];
+        if (outward > 0) {
+          cands.push([x + d, y - h / 2]);
+          cands.push([x - w - d, y - h / 2]);
+        } else {
+          cands.push([x - w - d, y - h / 2]);
+          cands.push([x + d, y - h / 2]);
+        }
+        cands.push([x - w / 2, y - h - d]);
+        cands.push([x - w / 2, y + d]);
+        cands.push([x + d, y - h - d]);
+        cands.push([x + d, y + d]);
+        cands.push([x - w - d, y - h - d]);
+        cands.push([x - w - d, y + d]);
+      }
+      if (ligandBox) {
+        var outside = [
+          [ligandBox.x - w - 10, y - h / 2],
+          [ligandBox.x + ligandBox.w + 10, y - h / 2],
+          [x - w / 2, ligandBox.y - h - 10],
+          [x - w / 2, ligandBox.y + ligandBox.h + 10]
+        ];
+        cands = cands.concat(outside);
+      }
+      var best = null, bestScore = Infinity;
+      for (var i = 0; i < cands.length; i++) {
+        var rect = {
+          x: clamp(cands[i][0], 6, W - w - 6),
+          y: clamp(cands[i][1], 6, H - h - 6),
+          w: w, h: h
+        };
+        var score = 0;
+        var j, k;
+        for (j = 0; j < placed.length; j++) {
+          if (rectsOverlap(rect, placed[j], 3)) score += 100000 + overlapArea(rect, placed[j]);
+        }
+        for (k = 0; k < obstacles.length; k++) {
+          if (rectsOverlap(rect, obstacles[k], 0)) score += 100000 + overlapArea(rect, obstacles[k]);
+        }
+        if (ligandBox && rectsOverlap(rect, ligandBox, 4)) score += 100000 + overlapArea(rect, ligandBox);
+        if (score === 0) { best = rect; bestScore = 0; break; }
+        if (score < bestScore) { bestScore = score; best = rect; }
+      }
+      if (!best) {
+        best = { x: clamp(x + 13, 6, W - w - 6), y: clamp(y - h / 2, 6, H - h - 6), w: w, h: h };
+      }
+      placed.push(best);
+      it.el.style.left = best.x + "px";
+      it.el.style.top = best.y + "px";
+
+      var lx = clamp(x, best.x, best.x + best.w);
+      var ly = clamp(y, best.y, best.y + best.h);
+      var dx = lx - x, dy = ly - y;
+      if (Math.sqrt(dx * dx + dy * dy) < 4) {
+        it.line.style.display = "none";
+      } else {
+        it.line.style.display = "";
+        it.line.setAttribute("x1", x);
+        it.line.setAttribute("y1", y);
+        it.line.setAttribute("x2", lx);
+        it.line.setAttribute("y2", ly);
+      }
+    });
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* camera                                                              */
+  /* ------------------------------------------------------------------ */
+  function computeDefaultView(st) {
+    if (st.id === "1brs") {
+      viewer.zoomTo({ or: [
+        { chain: "A", resi: st.contacts_a.map(function (c) { return Number(c.resi); }) },
+        { chain: "D", resi: st.contacts_d.map(function (c) { return Number(c.resi); }) }
+      ] }, 0);
+      viewer.zoom(0.75);
+      viewer.rotate(5, "x");
+    } else {
+      viewer.zoomTo({ resn: st.target.resn }, 0);
+      viewer.zoom(st.id === "1ema" ? 0.32 : 0.3);
+      viewer.rotate(8, "x");
+    }
+    viewer.render();
+    return viewer.getView();
+  }
+
+  function animateView(from, to, duration) {
+    if (viewAnim) cancelAnimationFrame(viewAnim);
+    if (!from || !to) { if (to) { viewer.setView(to, true); viewer.render(); } return; }
+    var t0 = performance.now();
+    function step(now) {
+      var t = Math.min(1, (now - t0) / duration);
+      var e = 1 - Math.pow(1 - t, 3);
+      var v = from.map(function (f, i) { return f + (to[i] - f) * e; });
+      var qx = v[4], qy = v[5], qz = v[6], qw = v[7];
+      var n = Math.sqrt(qx * qx + qy * qy + qz * qz + qw * qw) || 1;
+      v[4] = qx / n; v[5] = qy / n; v[6] = qz / n; v[7] = qw / n;
+      viewer.setView(v, true);
+      viewer.render();
+      if (t < 1) viewAnim = requestAnimationFrame(step);
+      else viewAnim = null;
+    }
+    viewAnim = requestAnimationFrame(step);
+  }
+
+  function cancelViewAnim() {
+    if (viewAnim) { cancelAnimationFrame(viewAnim); viewAnim = null; }
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* structure switching                                                 */
+  /* ------------------------------------------------------------------ */
+  function updateChrome() {
+    var st = BY_ID[state.id];
+    var p = palette();
+    $("title").textContent = st.title;
+    $("subtitle").textContent = st.subtitle;
+    var chainText = st.chains.length > 1 ? "Chains " + st.chains.join(" + ") : "Chain " + st.chains[0];
+    var targetText = st.target && st.target.resn
+      ? (st.target.resn === "CRO" ? "chromophore " + st.target.resn : "ligand " + st.target.resn)
+      : "two-sided interface";
+    $("structDesc").textContent = chainText + " \u00b7 " + targetText;
+    var total = 0;
+    groupsFor(st).forEach(function (g) { total += g.list.length; });
+    $("statNum").textContent = total;
+    $("statLabel").textContent = st.id === "1brs" ? "interface residues" : "contact residues";
+    if (st.id === "1brs") {
+      $("statSub").textContent = "A " + st.contacts_a.length + " \u00b7 D " + st.contacts_d.length;
+    } else {
+      $("statSub").textContent = "\u2264 " + CUTOFF.toFixed(1) + " \u00c5";
+    }
+    $("contactStyleLabel").textContent = st.id === "1brs" ? "Interface" : "Contacts";
+    $("ligandStyleLabel").textContent = st.target.resn === "CRO" ? "Chromophore" : "Ligand";
+    $("ligandSeg").setAttribute("aria-label", st.target.resn === "CRO" ? "Chromophore representation" : "Ligand representation");
+    $("ligandBlock").hidden = !(st.target && st.target.resn);
+    updateLegend();
+    syncStructureButtons();
+    syncStyleButtons();
+  }
+
+  function updateLegend() {
+    var st = BY_ID[state.id];
+    var p = palette();
+    legend.textContent = "";
+    var rows = [];
+    if (st.target && st.target.resn) {
+      rows.push({
+        color: p.ligand,
+        label: st.target.resn === "CRO" ? "Chromophore CRO" : "Ligand " + st.target.resn,
+        count: null
+      });
+    }
+    groupsFor(st).forEach(function (g) {
+      var label = st.id === "1brs"
+        ? (g.side === "a" ? "A-side contacts" : "D-side contacts")
+        : "Contact residues";
+      rows.push({ color: g.color, label: label, count: g.list.length });
+    });
+    rows.push({
+      color: p.protein,
+      label: st.id === "1brs" ? "Barnase A \u00b7 Barstar D" : "Protein chain A",
+      count: null
+    });
+    rows.forEach(function (row) {
+      var r = document.createElement("div");
+      r.className = "legend-row";
+      var chip = document.createElement("span");
+      chip.className = "legend-chip";
+      chip.style.background = row.color;
+      r.appendChild(chip);
+      var text = document.createElement("span");
+      text.textContent = row.label;
+      r.appendChild(text);
+      if (row.count !== null) {
+        var c = document.createElement("span");
+        c.className = "legend-count";
+        c.textContent = row.count;
+        r.appendChild(c);
+      }
+      legend.appendChild(r);
+    });
+    var note = document.createElement("div");
+    note.className = "legend-note";
+    note.textContent = "Heavy-atom contacts \u2264 " + CUTOFF.toFixed(1) + " \u00c5";
+    legend.appendChild(note);
+  }
+
+  function syncStructureButtons() {
+    Array.prototype.forEach.call($("structureSeg").children, function (btn) {
+      btn.setAttribute("aria-pressed", String(btn.dataset.struct === state.id));
+    });
+  }
+
+  function syncStyleButtons() {
+    var per = state.per[state.id];
+    [["proteinSeg", per.protein], ["ligandSeg", per.ligand], ["contactSeg", per.contacts]].forEach(function (pair) {
+      var seg = $(pair[0]);
+      Array.prototype.forEach.call(seg.children, function (btn) {
+        btn.setAttribute("aria-pressed", String(btn.dataset.style === pair[1]));
+      });
+    });
+  }
+
+  function syncToggles() {
+    var per = state.per[state.id];
+    [[ $("toggleLabels"), state.labels ], [ $("toggleHighlight"), state.highlight ], [ $("toggleSurface"), per.surface ], [ $("togglePalette"), state.palette === "cb" ]].forEach(function (pair) {
+      var el = pair[0];
+      el.setAttribute("aria-pressed", String(pair[1]));
+      el.setAttribute("aria-checked", String(pair[1]));
+    });
+    $("opacity").disabled = !per.surface;
+    $("opacityOut").textContent = Math.round(state.surfaceOpacity * 100) + "%";
+    $("btnMeasure").setAttribute("aria-pressed", String(state.measure));
+  }
+
+  async function switchTo(id, opts) {
+    opts = opts || {};
+    if (!viewer || switching || id === state.id || !BY_ID[id]) return;
+    switching = true;
+    var token = ++switchToken;
+    var prevId = state.id;
+    var prevView = viewer.getView();
+    state.per[prevId].view = prevView.slice();
+    closePopup();
+    clearMeasurement();
+    if (state.measure) setMeasure(false);
+    surfaceToken++;
+    viewer.removeAllSurfaces();
+    hideToast();
+
+    if (!opts.instant) {
+      canvasWrap.classList.add("is-fading");
+      await sleep(180);
+      if (token !== switchToken) return;
+    }
+
+    viewer.removeAllShapes();
+    viewer.removeAllLabels();
+    viewer.removeAllModels();
+    model = null;
+    state.id = id;
+    var st = BY_ID[id];
+    model = viewer.addModel(st.pdb, "pdb");
+    window.__model = model;
+    cacheAtoms();
+    applyStyles();
+    buildLabels();
+    updateChrome();
+    syncToggles();
+
+    var target = state.per[id].view ? state.per[id].view.slice() : computeDefaultView(st);
+    viewer.setView(prevView, true);
+    viewer.render();
+    viewer.setClickable({}, true, onAtomClick);
+    viewer.render();
+    wrapRect = null;
+    canvasWrap.classList.remove("is-fading");
+    animateView(prevView, target, 220);
+    state.per[id].view = target.slice();
+    switching = false;
+
+    if (state.per[id].surface) refreshSurface();
+    requestAnimationFrame(updateLabels);
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* surface                                                             */
+  /* ------------------------------------------------------------------ */
+  function showToast(text) {
+    toastText.textContent = text;
+    toastSpinner.hidden = false;
+    toast.hidden = false;
+    if (toastTimer) { clearTimeout(toastTimer); toastTimer = null; }
+  }
+  function hideToast() {
+    if (toastTimer) { clearTimeout(toastTimer); toastTimer = null; }
+    toast.hidden = true;
+  }
+
+  function refreshSurface() {
+    var st = BY_ID[state.id];
+    var per = state.per[state.id];
+    var p = palette();
+    var token = ++surfaceToken;
+    viewer.removeAllSurfaces();
+    if (!per.surface) { viewer.render(); return; }
+    var sel = st.target && st.target.resn ? { not: { resn: st.target.resn } } : {};
+    showToast("Computing surface");
+    try {
+      viewer.addSurface($3Dmol.SurfaceType.VDW, { opacity: state.surfaceOpacity, color: p.surface }, sel, undefined, undefined, function () {
+        if (token !== surfaceToken) return;
+        hideToast();
+        viewer.render();
+        updateLabels();
+      });
+    } catch (err) {
+      hideToast();
+      per.surface = false;
+      syncToggles();
+      showToast("Surface unavailable");
+      toastSpinner.hidden = true;
+      toastTimer = setTimeout(hideToast, 2400);
+    }
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* popup                                                               */
+  /* ------------------------------------------------------------------ */
+  function closePopup() {
+    if (popup.hidden) return;
+    popup.hidden = true;
+    if (state.labels) requestAnimationFrame(updateLabels);
+  }
+
+  function residueMinDistance(atom, atoms) {
+    var best = Infinity;
+    for (var i = 0; i < atoms.length; i++) {
+      var d = Math.hypot(atom.x - atoms[i].x, atom.y - atoms[i].y, atom.z - atoms[i].z);
+      if (d < best) best = d;
+    }
+    return best;
+  }
+
+  function ligandScreenBox() {
+    if (!ligandAtoms.length) return null;
+    var base = wrapRect || canvasWrap.getBoundingClientRect();
+    var xs = [], ys = [];
+    ligandAtoms.forEach(function (a) {
+      var p = viewer.modelToScreen(a);
+      if (!p) return;
+      xs.push(p.x - base.left); ys.push(p.y - base.top);
+    });
+    if (!xs.length) return null;
+    return {
+      x: Math.min.apply(null, xs) - 8,
+      y: Math.min.apply(null, ys) - 8,
+      w: Math.max.apply(null, xs) - Math.min.apply(null, xs) + 16,
+      h: Math.max.apply(null, ys) - Math.min.apply(null, ys) + 16
+    };
+  }
+
+  function showResidue(atom) {
+    var st = BY_ID[state.id];
+    var key = keyOfResidue(atom.chain, atom.resi, (atom.icode || "").trim());
+    var contact = contactMap.get(key);
+    var isTarget = !!(st.target && st.target.resn && atom.resn === st.target.resn && atom.chain === st.target.chain);
+    var sel = { chain: atom.chain, resi: atom.resi };
+    var residueAtoms = model.selectedAtoms(sel);
+    var dist = contact ? contact.min_dist : Infinity;
+    if (!contact && !isTarget) {
+      for (var i = 0; i < residueAtoms.length; i++) {
+        var d = residueMinDistance(residueAtoms[i], targetAtoms);
+        if (d < dist) dist = d;
+      }
+    }
+    var targetLabel = st.target && st.target.resn
+      ? st.target.resn
+      : "partner chain " + (st.id === "1brs" ? (atom.chain === "A" ? "D" : "A") : "");
+    var role = (CHAIN_ROLE[st.id] || {})[atom.chain];
+    var sideColor = contact ? (contact.side === "d" ? palette().contactD : palette().contactA) : null;
+
+    popup.textContent = "";
+    var head = document.createElement("div");
+    head.className = "popup-head";
+    var resn = document.createElement("span");
+    resn.className = "popup-resn";
+    resn.textContent = displayResn(atom.resn) + " " + atom.resi + (atom.icode && atom.icode.trim() ? atom.icode.trim() : "");
+    head.appendChild(resn);
+    var chain = document.createElement("span");
+    chain.className = "popup-chain";
+    chain.textContent = "chain " + atom.chain + (role ? " \u00b7 " + role : "");
+    head.appendChild(chain);
+    var close = document.createElement("button");
+    close.type = "button";
+    close.className = "popup-close";
+    close.setAttribute("aria-label", "Close residue details");
+    close.innerHTML = "&times;";
+    close.addEventListener("click", closePopup);
+    head.appendChild(close);
+    popup.appendChild(head);
+
+    function row(label, value) {
+      var r = document.createElement("div");
+      r.className = "popup-row";
+      var a = document.createElement("span");
+      a.textContent = label;
+      var b = document.createElement("span");
+      b.textContent = value;
+      r.appendChild(a); r.appendChild(b);
+      popup.appendChild(r);
+    }
+    row("Target", targetLabel);
+    row("Atoms in residue", residueAtoms.length);
+    var distRow = document.createElement("div");
+    distRow.className = "popup-dist";
+    var dl = document.createElement("span");
+    dl.className = "popup-dist-label";
+    dl.textContent = isTarget ? "Highlight target" : "Minimum distance";
+    var dv = document.createElement("span");
+    dv.className = "popup-dist-val";
+    dv.textContent = isTarget ? "\u2014" : dist.toFixed(2) + " \u00c5";
+    if (!contact || isTarget) dv.style.color = isTarget ? "var(--amber)" : "var(--muted)";
+    else dv.style.color = sideColor;
+    distRow.appendChild(dl); distRow.appendChild(dv);
+    popup.appendChild(distRow);
+    var note = document.createElement("div");
+    note.className = "popup-note";
+    note.textContent = isTarget
+      ? (st.target.resn + " is the highlight target")
+      : contact
+        ? (contact.side === "d" ? "D-side contact residue" : "Contact residue (A side)") + " at \u2264 5.0 \u00c5"
+        : "Not a contact residue (distance > 5.0 \u00c5)";
+    popup.appendChild(note);
+
+    popup.hidden = false;
+    var s = viewer.modelToScreen(atom);
+    var base = wrapRect || canvasWrap.getBoundingClientRect();
+    var pw = 240, ph = popup.offsetHeight || 150;
+    var anchorX = s.x - base.left, anchorY = s.y - base.top;
+    var ligBox = ligandScreenBox();
+    var chrome = chromeRects();
+    // Try right, left, above, below, then the two bottom corners; pick the first
+    // that does not sit on top of the highlighted ligand. Labels are re-laid out
+    // afterwards with the popup as an obstacle, so they never end up underneath it.
+    var candidates = [
+      { x: anchorX + 16, y: anchorY - 24 },
+      { x: anchorX - pw - 16, y: anchorY - 24 },
+      { x: anchorX - pw / 2, y: anchorY - ph - 20 },
+      { x: anchorX - pw / 2, y: anchorY + 20 },
+      { x: 12, y: base.height - ph - 12 },
+      { x: base.width - pw - 12, y: 64 }
+    ];
+    var choice = null;
+    for (var ci = 0; ci < candidates.length; ci++) {
+      var rect = {
+        x: clamp(candidates[ci].x, 12, base.width - pw - 12),
+        y: clamp(candidates[ci].y, 64, base.height - ph - 12),
+        w: pw, h: ph
+      };
+      if (!ligBox || !rectsOverlap(rect, ligBox, 4)) {
+        var blocked = false;
+        for (var oi = 0; oi < chrome.length; oi++) {
+          if (rectsOverlap(rect, chrome[oi], 0)) { blocked = true; break; }
+        }
+        if (!blocked) { choice = rect; break; }
+      }
+    }
+    if (!choice) {
+      choice = { x: 12, y: 64, w: pw, h: ph };
+    }
+    popup.style.left = choice.x + "px";
+    popup.style.top = choice.y + "px";
+    requestAnimationFrame(updateLabels);
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* measure                                                             */
+  /* ------------------------------------------------------------------ */
+  var measurePts = [];
+  var measureShapes = [];
+
+  function setMeasure(on) {
+    state.measure = on;
+    if (on) {
+      measurePts = [];
+      $("measureText").textContent = "Click two atoms";
+    }
+    $("measureBar").hidden = !(state.measure || hasMeasureShape());
+    syncToggles();
+  }
+
+  function hasMeasureShape() { return measureShapes.length > 0; }
+
+  function clearMeasurement() {
+    measurePts = [];
+    measureShapes = [];
+    if (viewer) { viewer.removeAllShapes(); viewer.removeAllLabels(); viewer.render(); }
+    $("measureText").textContent = "Click two atoms";
+    $("measureBar").hidden = !state.measure;
+  }
+
+  function handleMeasureClick(atom) {
+    if (!atom || atom.x === undefined) return;
+    measurePts.push({ x: atom.x, y: atom.y, z: atom.z });
+    if (measurePts.length < 2) {
+      $("measureText").textContent = "Pick the second atom";
+      return;
+    }
+    var a = measurePts[0], b = measurePts[1];
+    var d = Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+    viewer.addLine({ start: a, end: b, dashed: true, color: "#E7ECEF", linewidth: 2 });
+    viewer.addSphere({ center: a, radius: 0.14, color: "#E7ECEF" });
+    viewer.addSphere({ center: b, radius: 0.14, color: "#E7ECEF" });
+    viewer.addLabel(d.toFixed(2) + " \u00c5", {
+      position: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: (a.z + b.z) / 2 },
+      backgroundColor: "#0C1116", backgroundOpacity: 0.88, fontColor: "#E7ECEF",
+      fontSize: 11, borderColor: "#E7ECEF", borderThickness: 0.5, inFront: true
+    });
+    viewer.render();
+    measureShapes.push(a, b);
+    measurePts = [];
+    $("measureText").textContent = d.toFixed(2) + " \u00c5";
+    $("measureBar").hidden = false;
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* interactions                                                        */
+  /* ------------------------------------------------------------------ */
+  var lastAtomClick = 0;
+
+  function onAtomClick(atom) {
+    if (!atom) return;
+    lastAtomClick = performance.now();
+    if (state.measure) { handleMeasureClick(atom); return; }
+    showResidue(atom);
+  }
+
+  function bindUI() {
+    $("structureSeg").addEventListener("click", function (e) {
+      var btn = e.target.closest("button[data-struct]");
+      if (!btn) return;
+      switchTo(btn.dataset.struct);
+      if (window.matchMedia("(max-width: 720px)").matches) document.body.classList.remove("panel-open");
+    });
+
+    $("proteinSeg").addEventListener("click", function (e) {
+      var btn = e.target.closest("button[data-style]");
+      if (!btn) return;
+      state.per[state.id].protein = btn.dataset.style;
+      applyStyles(); syncStyleButtons();
+    });
+    $("ligandSeg").addEventListener("click", function (e) {
+      var btn = e.target.closest("button[data-style]");
+      if (!btn) return;
+      state.per[state.id].ligand = btn.dataset.style;
+      applyStyles(); syncStyleButtons();
+    });
+    $("contactSeg").addEventListener("click", function (e) {
+      var btn = e.target.closest("button[data-style]");
+      if (!btn) return;
+      state.per[state.id].contacts = btn.dataset.style;
+      applyStyles(); syncStyleButtons();
+    });
+
+    $("toggleLabels").addEventListener("click", toggleLabels);
+    $("toggleHighlight").addEventListener("click", toggleHighlight);
+    $("toggleSurface").addEventListener("click", toggleSurface);
+    $("togglePalette").addEventListener("click", togglePalette);
+    $("resetView").addEventListener("click", resetView);
+
+    $("opacity").addEventListener("input", function (e) {
+      state.surfaceOpacity = Number(e.target.value) / 100;
+      $("opacityOut").textContent = e.target.value + "%";
+      if (state.per[state.id].surface) {
+        if (opacityTimer) clearTimeout(opacityTimer);
+        opacityTimer = setTimeout(function () { refreshSurface(); }, 160);
+      }
+    });
+
+    $("btnMeasure").addEventListener("click", function () { setMeasure(!state.measure); });
+    $("measureClear").addEventListener("click", clearMeasurement);
+    $("measureExit").addEventListener("click", function () { setMeasure(false); clearMeasurement(); });
+    $("btnExport").addEventListener("click", exportPNG);
+    $("btnHelp").addEventListener("click", openHelp);
+    $("helpClose").addEventListener("click", closeHelp);
+    $("helpOverlay").addEventListener("click", function (e) { if (e.target === $("helpOverlay")) closeHelp(); });
+
+    $("panelToggle").addEventListener("click", function () { document.body.classList.add("panel-open"); });
+    $("panelClose").addEventListener("click", function () { document.body.classList.remove("panel-open"); });
+    document.querySelector(".scrim").addEventListener("click", function () { document.body.classList.remove("panel-open"); });
+
+    var canvas = viewer.getCanvas();
+    canvas.addEventListener("pointerdown", cancelViewAnim, { passive: true });
+    canvas.addEventListener("click", function () {
+      if (performance.now() - lastAtomClick > 60) closePopup();
+    });
+
+    document.addEventListener("keydown", function (e) {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      var tag = (e.target.tagName || "").toLowerCase();
+      if (tag === "input" || tag === "textarea" || tag === "select") return;
+      var k = e.key.toLowerCase();
+      if (k === "1") { switchTo("1ema"); }
+      else if (k === "2") { switchTo("1m17"); }
+      else if (k === "3") { switchTo("1brs"); }
+      else if (k === "l") { toggleLabels(); }
+      else if (k === "h") { toggleHighlight(); }
+      else if (k === "s") { toggleSurface(); }
+      else if (k === "m") { setMeasure(!state.measure); }
+      else if (k === "r") { resetView(); }
+      else if (k === "?") { openHelp(); }
+      else if (e.key === "Escape") {
+        if (!$("helpOverlay").hidden) closeHelp();
+        else if (!popup.hidden) closePopup();
+        else if (state.measure) setMeasure(false);
+        else if (document.body.classList.contains("panel-open")) document.body.classList.remove("panel-open");
+      }
+    });
+
+    var ro = new ResizeObserver(function () {
+      wrapRect = null;
+      if (viewer) {
+        viewer.resize();
+        viewer.render();
+        updateLabels();
+      }
+    });
+    ro.observe(canvasWrap);
+  }
+
+  function toggleLabels() {
+    state.labels = !state.labels;
+    syncToggles();
+    if (state.labels) updateLabels();
+    else { labelItems.forEach(function (it) { it.el.style.display = "none"; it.line.style.display = "none"; }); }
+  }
+
+  function toggleHighlight() {
+    state.highlight = !state.highlight;
+    applyStyles();
+    syncToggles();
+  }
+
+  function toggleSurface() {
+    var per = state.per[state.id];
+    per.surface = !per.surface;
+    syncToggles();
+    refreshSurface();
+  }
+
+  function togglePalette() {
+    state.palette = state.palette === "cb" ? "default" : "cb";
+    applyStyles();
+    buildLabels();
+    updateLegend();
+    syncToggles();
+    if (state.per[state.id].surface) refreshSurface();
+  }
+
+  function resetView() {
+    if (!model) return;
+    if (state.measure) setMeasure(false);
+    var st = BY_ID[state.id];
+    var from = viewer.getView();
+    var to = computeDefaultView(st);
+    state.per[state.id].view = to.slice();
+    animateView(from, to, 260);
+  }
+
+  function exportPNG() {
+    if (!viewer) return;
+    viewer.render();
+    try {
+      var url = viewer.pngURI();
+      var a = document.createElement("a");
+      a.href = url;
+      a.download = "contact-atlas-" + state.id + ".png";
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    } catch (err) {
+      showToast("Export failed");
+      toastSpinner.hidden = true;
+      toastTimer = setTimeout(hideToast, 2200);
+    }
+  }
+
+  function openHelp() { $("helpOverlay").hidden = false; }
+  function closeHelp() { $("helpOverlay").hidden = true; }
+
+  /* ------------------------------------------------------------------ */
+  /* boot                                                                */
+  /* ------------------------------------------------------------------ */
+  function webglAvailable() {
+    try {
+      var c = document.createElement("canvas");
+      return !!(window.WebGLRenderingContext && (c.getContext("webgl2") || c.getContext("webgl") || c.getContext("experimental-webgl")));
+    } catch (err) { return false; }
+  }
+
+  function boot() {
+    if (!webglAvailable()) {
+      loading.hidden = true;
+      $("webglFallback").hidden = false;
+      return;
+    }
+    try {
+      viewer = $3Dmol.createViewer($("viewport"), { backgroundColor: "#0C1116", antialias: true });
+    } catch (err) {
+      loading.hidden = true;
+      $("webglFallback").hidden = false;
+      return;
+    }
+    var st = BY_ID[state.id];
+    model = viewer.addModel(st.pdb, "pdb");
+    cacheAtoms();
+    applyStyles();
+    var view = computeDefaultView(st);
+    state.per[state.id].view = view.slice();
+    viewer.setClickable({}, true, onAtomClick);
+    viewer.render();
+    updateChrome();
+    syncToggles();
+    buildLabels();
+    bindUI();
+    requestAnimationFrame(function () {
+      loading.classList.add("is-done");
+      setTimeout(function () { loading.hidden = true; }, 320);
+      updateLabels();
+    });
+    startLabelLoop();
+    window.__viewer = viewer;
+    window.__model = model;
+    window.__state = state;
+    window.__data = DATA;
+  }
+
+  function startLabelLoop() {
+    function tick() {
+      if (viewer && labelItems.length && state.labels && !switching) {
+        var v = viewer.getView();
+        var key = v.map(function (n) { return n.toFixed(3); }).join(",") + "|" + canvasWrap.clientWidth + "x" + canvasWrap.clientHeight;
+        if (key !== lastLabelKey) {
+          lastLabelKey = key;
+          updateLabels();
+        }
+      }
+      requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
+  }
+
+  window.addEventListener("resize", function () {
+    wrapRect = null;
+    if (viewer) { viewer.resize(); viewer.render(); updateLabels(); }
+  });
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
+  else boot();
+})();
+</script>
+</body>
+</html>
